@@ -1,18 +1,101 @@
-Wallet
-======
+## Результаты выполнения запроса `Query.user`
 
-Backend for a wallet: NestJS + Prisma + GraphQL + Docker.
+Запрос:
 
-The full task description is provided separately. You are responsible for
-everything in your final repository, including what came with this template.
+```graphql
+query {
+  user(name: "Alice") {
+    name
+    accounts {
+      currency
+      balance
+      available
+      transactions { amount createdAt }
+    }
+    monthlyStats {
+      month
+      income
+      expense
+      count
+    }
+  }
+}
+```
 
-Before submitting, answer every `<!-- OWNER: ... -->` block in
-[`DECISIONS.md`](DECISIONS.md) yourself, in your own words.
+### Alice
 
+```json
+{
+  "data": {
+    "user": {
+      "name": "Alice",
+      "accounts": [
+        {
+          "currency": "USD",
+          "balance": 900,
+          "available": 900,
+          "transactions": [
+            { "amount": 100, "createdAt": "2026-12-25T10:00:00.000Z" },
+            { "amount": 1000, "createdAt": "2026-12-25T09:00:00.000Z" }
+          ]
+        },
+        {
+          "currency": "EUR",
+          "balance": 500,
+          "available": 500,
+          "transactions": []
+        }
+      ],
+      "monthlyStats": [
+        { "month": "2026-12", "income": 1000, "expense": 100, "count": 2 }
+      ]
+    }
+  }
+}
+```
 
-## Getting started
+### Bob
 
-```bash
-make up     # docker compose up (database + app replicas behind nginx)
-make down   # stop and remove containers and volumes
+```json
+{
+  "data": {
+    "user": {
+      "name": "Bob",
+      "accounts": [
+        {
+          "currency": "USD",
+          "balance": 250,
+          "available": 250,
+          "transactions": [
+            { "amount": 250, "createdAt": "2026-12-25T09:00:00.000Z" }
+          ]
+        }
+      ],
+      "monthlyStats": [
+        { "month": "2026-12", "income": 250, "expense": 0, "count": 1 }
+      ]
+    }
+  }
+}
+```
+
+### Charlie
+
+```json
+{
+  "data": {
+    "user": {
+      "name": "Charlie",
+      "accounts": [
+        {
+          "currency": "USD",
+          "balance": 0,
+          "available": 0,
+          "transactions": []
+        }
+      ],
+      "monthlyStats": []
+    }
+  }
+}
 ```
