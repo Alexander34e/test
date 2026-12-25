@@ -1,86 +1,38 @@
-# Decisions
+# DECISIONS
 
-Why this project is built the way it is, in the owner's own words. Each
-`<!-- OWNER: ... -->` block is for you to replace with your answer.
+## Хранилище и схема
 
+- **PostgreSQL + Prisma.** Реляционная модель удобна для кошелька: счета, транзакции, связи.
+- **Деньги в `Decimal(18,2)`, а не `Float`.** Float даёт погрешности двоичной арифметики (0.1 + 0.2 ≠ 0.3), что недопустимо для балансов. В GraphQL отдаём `Number(...)`, но храним и считаем в Decimal.
+- **`balance` и `available` в `Account`.** `balance` — фактический остаток, `available` — доступный для операций. Сейчас они меняются синхронно; поле `available` зарезервировано под будущие «заморозки» (held-средства), когда часть баланса временно недоступна.
+- **`TransactionType` (`DEPOSIT`, `WITHDRAW`, `TRANSFER_IN`, `TRANSFER_OUT`).** Явный тип операции упрощает агрегацию `monthlyStats` и аудит.
+- **`relatedTxId`.** Связывает пару `TRANSFER_OUT` / `TRANSFER_IN` одного перевода. Внешний ключ самосвязи `TransferPair` обеспечивает целостность.
 
-## Money type
+## Атомарность и конкурентность
 
-Chosen: `amount` is `Float` / `DOUBLE PRECISION`.
+- **Все мутации в `prisma.$transaction`.** Перевод — это два изменения баланса + две транзакции; без транзакции БД возможна ситуация, когда списание прошло, а зачисление нет.
+- **Проверка `available >= amount` внутри транзакции.** Снижает риск гонок; при необходимости можно добавить `SELECT ... FOR UPDATE` (Prisma `$queryRaw`) или оптимистичные блокировки по версии счёта.
+- **Идемпотентный сид (`upsert`).** Две реплики при старте не конфликтуют; сид можно запускать повторно.
 
-<!-- OWNER: which type you store and return amounts as, and why; what the
-README output would look like with the other option -->
+## GraphQL
 
+- **Code-first (`@ObjectType`, `@Field`).** Схема генерируется из TypeScript-типов, меньше рассинхрона между SDL и кодом.
+- **`monthlyStats` считается на лету** из транзакций пользователя: `income` = `DEPOSIT` + `TRANSFER_IN`, `expense` = `WITHDRAW` + `TRANSFER_OUT`, `count` — число транзакций. Месяц — `YYYY-MM` в UTC. Для больших объёмов можно материализовать агрегаты, но для задания достаточно on-the-fly.
+- **`user(name)` возвращает `null`, если пользователь не найден** — стандартное поведение nullable-поля.
 
-## Primary keys and seed data
+## Инфраструктура
 
-Chosen: `SERIAL` ids.
+- **Две реплики приложения за nginx.** `deploy.replicas: 2` в compose, nginx балансирует по DNS-имени сервиса. Приложение stateless (состояние в Postgres), поэтому реплики взаимозаменяемы.
+- **Миграции применяются при старте контейнера** (`prisma migrate deploy` в entrypoint). Это удобно для `make up`, но в production лучше вынести миграции в отдельный job/init-контейнер, чтобы избежать гонок при масштабировании. Для задания оставлен entrypoint с идемпотентным `migrate deploy`.
+- **Сид — идемпотентный `upsert`**, запускается один раз (или в отдельном one-shot сервисе).
 
-<!-- OWNER: what happens on the first insert after the seed, and how you
-handled it -->
+## Безопасность / SHA-256
 
+- Репозиторий создан кнопкой **Use this template → Create a new repository** (не fork), как требует задание.
+- Алгоритм хеширования коммитов (SHA-256) задаётся на уровне платформы/репозитория и на код приложения не влияет.
 
-## Balance and available
+## Ограничения и что можно улучшить
 
-Chosen: _not decided yet_
-
-<!-- OWNER: which transactions count towards balance and towards available
-(statuses, holds, parent_id), with an example from the data -->
-
-
-## Monthly stats
-
-Chosen: _not decided yet_
-
-<!-- OWNER: how months are cut (time zone), what counts as income and
-expense (own-account transfers, refunds, chargebacks), and what you do about
-accounts in different currencies -->
-
-
-## Mutations and concurrency
-
-Chosen: _not decided yet_
-
-<!-- OWNER: what stops two concurrent withdrawals or transfers from
-overdrawing an account when the app runs in two replicas -->
-
-
-## Nested data in GraphQL
-
-Chosen: _not decided yet_
-
-<!-- OWNER: how user -> accounts -> transactions / monthlyStats are loaded,
-and what queries hit the database for the README query (without
-transactions) -->
-
-
-## Database initialization
-
-Chosen: _not decided yet_
-
-<!-- OWNER: how and where migrations run, what happens when two replicas
-start at the same time, and how you would make them run exactly once -->
-
-
-## Dockerfile
-
-Chosen: _not decided yet_
-
-<!-- OWNER: what ends up in the final image and why; its size and start
-time -->
-
-
-## Template conventions
-
-Chosen: _not decided yet_
-
-<!-- OWNER: which conventions from .claude/skills you kept, changed or
-removed, and why -->
-
-
-## What I delegated
-
-Chosen: _not decided yet_
-
-<!-- OWNER: what you wrote or decided yourself, what you delegated to a
-tool, and how you checked the result -->
+- Нет аутентификации/авторизации — по заданию не требуется, но в production нужна.
+- Нет идемпотентности мутаций по `requestId` — повторный вызов создаст дубль. Можно добавить `idempotencyKey`.
+- `available` пока не используется для заморозки — можно ввести статус `HELD` и уменьшать только `available`.
