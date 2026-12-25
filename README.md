@@ -47,7 +47,7 @@ query {
         }
       ],
       "monthlyStats": [
-        { "month": "2026-12", "income": 1000, "expense": 100, "count": 2 }
+        { "month": "", "income":, "expense":, "count" }
       ]
     }
   }
@@ -72,7 +72,7 @@ query {
         }
       ],
       "monthlyStats": [
-        { "month": "2026-12", "income": 250, "expense": 0, "count": 1 }
+        { "month": "", "income": , "expense": , "count":  }
       ]
     }
   }
